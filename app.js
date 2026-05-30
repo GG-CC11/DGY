@@ -16,7 +16,7 @@ const APP = {
   },
   // 课表数据：schedule[dayIndex][period] = 课程名，day0=周一...day4=周五
   schedule: JSON.parse(localStorage.getItem('user_schedule')) || null,
-  apiKey: localStorage.getItem('deepseek_api_key') || 'sk-98c12a48ceea4715bc3e68c7ff29b1d5',
+  apiKey: localStorage.getItem('deepseek_api_key') || '',
   weather: { text: '晴 26°C', type: 'sunny', temp: 26 },
   notifications: [],
   tasks: [],
