@@ -14,6 +14,8 @@ const APP = {
     grade: '大三',
     goal: '考研',
   },
+  // 课表数据：schedule[dayIndex][period] = 课程名，day0=周一...day4=周五
+  schedule: JSON.parse(localStorage.getItem('user_schedule')) || null,
   apiKey: localStorage.getItem('deepseek_api_key') || 'sk-98c12a48ceea4715bc3e68c7ff29b1d5',
   weather: { text: '晴 26°C', type: 'sunny', temp: 26 },
   notifications: [],
@@ -248,6 +250,9 @@ function toggleProfile() {
   document.getElementById('inputMajor').value = APP.user.major;
   document.getElementById('inputGrade').value = APP.user.grade;
   document.getElementById('inputGoal').value = APP.user.goal;
+
+  // 渲染课表预览
+  renderSchedulePreview();
 }
 
 function saveProfile() {
@@ -262,6 +267,125 @@ function saveProfile() {
 
   initGreeting();
   showToast('个人信息已保存 ✅');
+}
+
+// ============================================================
+// 7.5 课表编辑与管理
+// ============================================================
+
+// 节次定义：每天8节课（可按实际调整）
+const SCHEDULE_DAYS = ['周一', '周二', '周三', '周四', '周五', '周六'];
+const SCHEDULE_PERIODS = [
+  { id: 1, label: '第1-2节\n08:00-09:40' },
+  { id: 2, label: '第3-4节\n10:00-11:40' },
+  { id: 3, label: '第5-6节\n14:00-15:40' },
+  { id: 4, label: '第7-8节\n16:00-17:40' },
+  { id: 5, label: '第9-10节\n19:00-20:40' },
+];
+
+function toggleScheduleEditor() {
+  const editor = document.getElementById('scheduleEditor');
+  const icon = document.getElementById('scheduleToggleIcon');
+  if (editor.style.display === 'none') {
+    editor.style.display = 'block';
+    icon.textContent = '▲ 收起编辑';
+    renderScheduleGrid();
+  } else {
+    editor.style.display = 'none';
+    icon.textContent = '▼ 展开编辑';
+  }
+}
+
+// 渲染课表编辑网格
+function renderScheduleGrid() {
+  const grid = document.getElementById('scheduleGrid');
+  if (!grid) return;
+  const saved = APP.schedule || Array.from({ length: 6 }, () => Array(5).fill(''));
+
+  let html = '<div class="schedule-grid-row">';
+  html += '<div class="schedule-grid-cell header-cell">时间\\日</div>';
+  for (let d = 0; d < 6; d++) {
+    html += `<div class="schedule-grid-cell header-cell">${SCHEDULE_DAYS[d]}</div>`;
+  }
+  html += '</div>';
+
+  for (let p = 0; p < SCHEDULE_PERIODS.length; p++) {
+    html += '<div class="schedule-grid-row">';
+    html += `<div class="schedule-grid-cell time-cell">${SCHEDULE_PERIODS[p].label.replace(/\n/g, '<br>')}</div>`;
+    for (let d = 0; d < 6; d++) {
+      const val = (saved[d] && saved[d][p]) ? saved[d][p] : '';
+      const cls = d >= 5 ? 'day-cell weekend' : 'day-cell';
+      html += `<div class="schedule-grid-cell ${cls}"><input type="text" data-day="${d}" data-period="${p}" placeholder="无课" value="${val}" maxlength="14"></div>`;
+    }
+    html += '</div>';
+  }
+  grid.innerHTML = html;
+}
+
+// 保存课表
+function saveSchedule() {
+  const inputs = document.querySelectorAll('#scheduleGrid input[data-day]');
+  const newSchedule = Array.from({ length: 6 }, () => Array(5).fill(''));
+  inputs.forEach(input => {
+    const d = parseInt(input.dataset.day);
+    const p = parseInt(input.dataset.period);
+    newSchedule[d][p] = input.value.trim();
+  });
+
+  APP.schedule = newSchedule;
+  localStorage.setItem('user_schedule', JSON.stringify(newSchedule));
+
+  renderSchedulePreview();
+  showToast('✅ 课表已保存！AI规划将据此优化 📚');
+}
+
+// 渲染课表预览标签（个人面板底部）
+function renderSchedulePreview() {
+  const preview = document.getElementById('schedulePreview');
+  if (!APP.schedule) { preview.innerHTML = ''; return; }
+
+  const tags = [];
+  const seen = new Set();
+  for (let d = 0; d < 6; d++) {
+    for (let p = 0; p < 5; p++) {
+      const course = (APP.schedule[d] && APP.schedule[d][p]) || '';
+      if (course && !seen.has(course)) {
+        seen.add(course);
+        // 统计每周几节
+        let count = 0;
+        for (let dd = 0; dd < 6; dd++)
+          for (let pp = 0; pp < 5; pp++)
+            if ((APP.schedule[dd] && APP.schedule[dd][pp]) === course) count++;
+        tags.push({ name: course, count });
+      }
+    }
+  }
+  if (tags.length === 0) {
+    preview.innerHTML = '<span style="font-size:11px;color:#999;">暂无课程，点击上方展开填写</span>';
+    return;
+  }
+  preview.innerHTML = tags.map(t =>
+    `<span class="schedule-tag">📖 ${t.name}${t.count > 1 ? ` ×${t}节` : ''}</span>`
+  ).join('');
+}
+
+// 将课表格式化为AI可读文本
+function getScheduleText() {
+  if (!APP.schedule) return '（尚未设置课表）';
+  const dayNames = ['周一', '周二', '周三', '周四', '周五', '周六'];
+  const periodLabels = ['1-2节(8:00)', '3-4节(10:00)', '5-6节(14:00)', '7-8节(16:00)', '9-10节(19:00)'];
+  let lines = [];
+  for (let d = 0; d < 6; d++) {
+    const courses = [];
+    for (let p = 0; p < 5; p++) {
+      const c = (APP.schedule[d] && APP.schedule[d][p]) || '';
+      if (c) courses.push(`${periodLabels[p]}:${c}`);
+    }
+    if (courses.length > 0) {
+      lines.push(`${dayNames[d]}：${courses.join('、')}`);
+    }
+  }
+  return lines.length > 0 ? lines.join('\n') : '（暂无课程安排）';
 }
 
 // ============================================================
@@ -376,10 +500,16 @@ async function callDeepSeekAPI(userMsg) {
   const systemPrompt = `你是"校智规"的AI学业规划助手，专门服务于大学生。
 当前用户信息：姓名${APP.user.name}，${APP.user.major}专业，${APP.user.grade}，目标：${APP.user.goal}。
 当前任务列表：${APP.tasks.filter(t=>!t.done).map(t=>t.title).join('、') || '暂无任务'}。
+用户课表安排：
+${getScheduleText()}
+
+【重要】规划时必须结合用户的课表空余时间！
+如果课表显示某时间段有课，不要在该时段安排其他学习任务。
+优先利用课表中的空白时段（无课时间）来安排复习、刷题、备赛等任务。
 
 你的职责：
-1. 根据用户情况制定学业规划、备赛计划、学习计划
-2. 帮用户拆解任务、设置优先级
+1. 根据用户情况+课表空闲时间制定学业规划、备赛计划、学习计划
+2. 帮用户拆解任务、设置优先级，标注建议放在哪个空余时段
 3. 提供劳逸结合的生活建议
 4. 用年轻化、亲切的语言回复
 5. 回复尽量简洁有条理，使用emoji增加亲切感

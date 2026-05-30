@@ -84,6 +84,22 @@
         <input type="text" id="inputGoal" placeholder="如：考研、保研、就业" />
       </div>
       <button class="save-profile-btn" onclick="saveProfile()">保存信息</button>
+
+      <!-- 课表编辑区 -->
+      <div class="schedule-section">
+        <div class="schedule-header" onclick="toggleScheduleEditor()">
+          <span>📅 我的课表</span>
+          <span id="scheduleToggleIcon">▼ 展开编辑</span>
+        </div>
+        <div id="scheduleEditor" class="schedule-editor" style="display:none;">
+          <p class="schedule-tip">填写你的每周课程，AI将据此生成精准规划 ⬇️</p>
+          <!-- 课表网格由JS动态渲染 -->
+          <div id="scheduleGrid"></div>
+          <button class="save-schedule-btn" onclick="saveSchedule()">保存课表</button>
+        </div>
+        <!-- 课表预览卡片 -->
+        <div id="schedulePreview" class="schedule-preview"></div>
+      </div>
     </div>
   </div>
 
